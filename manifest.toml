@@ -1,0 +1,22 @@
+# Network Tools (M8): Wi-Fi analyzer with channel occupancy, monitor capture
+# to a pcap, ESP-NOW chat, SoftAP setup. Built-in.
+id          = "com.tab5os.nettools"
+name        = "Network Tools"
+version     = "1.0.0"
+min_os      = "0.8"
+entry       = "main.lua"
+orientation = "landscape"
+memory_mb   = 3
+permissions = ["location.wifi", "wifi.manage", "wifi.ap", "wifi.espnow", "wifi.monitor", "wifi.csi", "files"]
+
+[[commands]]
+id    = "selfcheck"
+title = "Network Tools: run the self-check"
+
+[[commands]]
+id    = "scan"
+title = "Network Tools: scan"
+
+[[commands]]
+id    = "capture"
+title = "Network Tools: capture 10 s of beacons"
