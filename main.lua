@@ -295,6 +295,37 @@ end
 
 -- ---- UI ----------------------------------------------------------------------------------------
 
+local function show_link_ip()
+  local _, st = wifi.link()
+  local ip = wifi.ipinfo()
+  local lines = {}
+  if st then
+    lines[#lines + 1] = string.format("Link: country=%s  tx=%d dBm (max %d)  ps=%d  bw=%d MHz  phy=%s",
+      st.country or "?", st.tx_dbm or 0, st.max_tx_dbm or 0, st.ps or 0, st.bandwidth or 20, st.protocols or "?")
+  end
+  if ip then
+    lines[#lines + 1] = string.format("IP: %s  mask %s  gw %s  dhcp=%s", ip.ip or "-", ip.mask or "-", ip.gw or "-", tostring(ip.dhcp))
+    lines[#lines + 1] = string.format("DNS: %s / %s   IPv6: %d addr(s)", ip.dns1 or "-", ip.dns2 or "-", #(ip.ip6 or {}))
+  end
+  if ap_on then
+    local ap = wifi.ap_status()
+    if ap and ap.on then
+      lines[#lines + 1] = string.format("SoftAP: %s ch %d  IP %s  clients=%d", ap.ssid, ap.channel, ap.ip, #(ap.clients or {}))
+    end
+  end
+  for _, ln in ipairs(lines) do log(ln) end
+  ui.dialog("Wi-Fi Link & IP", table.concat(lines, "\n"), { "OK" })
+end
+
+local function inspect_ap(_, i)
+  local a = aps[i]
+  if not a then return end
+  local body = string.format("SSID: %s\nBSSID: %s\nSignal: %d dBm · Channel: %d (%d MHz)\nAuth: %s · PHY: %s · Country: %s",
+    a.hidden and "(hidden)" or a.ssid, a.bssid or "?", a.rssi, a.channel, a.bandwidth or 20,
+    a.auth or "?", a.phy or "?", a.country ~= "" and a.country or "-")
+  ui.dialog(a.hidden and "Hidden AP" or a.ssid, body, { "OK" })
+end
+
 local win = ui.window{
   title = "Network Tools",
   ui.split{ ratio = 0.5,
@@ -302,15 +333,19 @@ local win = ui.window{
       ui.text{ s.bind.status, wrap = true },
       ui.text{ s.bind.info, style = "dim", wrap = true },
       ui.canvas{ id = "chart", height = 40, on_draw = draw_chart },
-      ui.list{ items = s.bind.aps },
+      ui.list{ items = s.bind.aps, on_activate = inspect_ap },
     },
     ui.column{
       ui.row{
         ui.button{ "Scan", key = "s", on_press = function() scan() end },
         ui.button{ "Survey", key = "v", on_press = function() survey() end },
+        ui.button{ "Link/IP", key = "i", on_press = show_link_ip },
         ui.button{ "Capture", key = "c", on_press = function() capture(10) end },
+      },
+      ui.row{
         ui.button{ "AP", key = "a", on_press = function() toggle_ap() end },
         ui.button{ "ESP-NOW", key = "e", on_press = function() toggle_now() end },
+        ui.button{ "Clear", key = "Ctrl+K", on_press = function() s.log = {} end },
       },
       ui.field{ placeholder = "ESP-NOW message (Enter sends)", on_submit = function(w, text)
         if text ~= "" then say(text) end
