@@ -326,6 +326,44 @@ local function inspect_ap(_, i)
   ui.dialog(a.hidden and "Hidden AP" or a.ssid, body, { "OK" })
 end
 
+local function run_net_cmd(text)
+  local net = require "tb.net"
+  local http = require "tb.http"
+  local t0 = timer.now()
+  if text == "portal" then
+    log("Probing captive portal...")
+    local r, err = http.get("http://connectivitycheck.gstatic.com/generate_204",
+                            { follow_redirects = false, timeout_ms = 5000 })
+    if not r then log("Portal probe failed: " .. tostring(err))
+    elseif r.status == 204 then log(string.format("Online (HTTP 204 in %d ms)", timer.now() - t0))
+    else log(string.format("Captive portal? HTTP %d %s", r.status, r.headers["location"] or "")) end
+    return true
+  elseif text:match("^https?://") then
+    log("GET " .. text .. " ...")
+    local r, err = http.get(text, { timeout_ms = 8000 })
+    if not r then log("HTTP err: " .. tostring(err))
+    else log(string.format("HTTP %d · %d B · %d ms", r.status, #r.body, timer.now() - t0)) end
+    return true
+  elseif text:match("^dns%s+") then
+    local host = text:match("^dns%s+(%S+)")
+    local ip, err = net.resolve(host)
+    log(ip and string.format("DNS %s -> %s (%d ms)", host, ip, timer.now() - t0) or ("DNS err: " .. tostring(err)))
+    return true
+  elseif text:match("^tcp%s+") then
+    local host, port = text:match("^tcp%s+([^:%s]+):(%d+)")
+    if not host then log("Usage: tcp host:port"); return true end
+    local sock, err = net.tcp_connect(host, tonumber(port), { timeout_ms = 4000 })
+    if sock then
+      log(string.format("TCP %s:%s open (%d ms)", host, port, timer.now() - t0))
+      sock:close()
+    else
+      log(string.format("TCP %s:%s failed: %s", host, port, tostring(err)))
+    end
+    return true
+  end
+  return false
+end
+
 local win = ui.window{
   title = "Network Tools",
   ui.split{ ratio = 0.5,
@@ -345,10 +383,13 @@ local win = ui.window{
       ui.row{
         ui.button{ "AP", key = "a", on_press = function() toggle_ap() end },
         ui.button{ "ESP-NOW", key = "e", on_press = function() toggle_now() end },
+        ui.button{ "Portal", key = "p", on_press = function() run_net_cmd("portal") end },
         ui.button{ "Clear", key = "Ctrl+K", on_press = function() s.log = {} end },
       },
-      ui.field{ placeholder = "ESP-NOW message (Enter sends)", on_submit = function(w, text)
-        if text ~= "" then say(text) end
+      ui.field{ placeholder = "ESP-NOW, or: http://... / dns <host> / tcp <host:port> / portal", on_submit = function(w, text)
+        if text ~= "" then
+          if not run_net_cmd(text) then say(text) end
+        end
         w:set_text("")
       end },
       ui.list{ items = s.bind.log },

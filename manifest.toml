@@ -7,7 +7,7 @@ min_os      = "0.8"
 entry       = "main.lua"
 orientation = "landscape"
 memory_mb   = 3
-permissions = ["location.wifi", "wifi.manage", "wifi.ap", "wifi.espnow", "wifi.monitor", "wifi.csi", "files"]
+permissions = ["location.wifi", "wifi.manage", "wifi.ap", "wifi.espnow", "wifi.monitor", "wifi.csi", "files", "net"]
 
 [[commands]]
 id    = "selfcheck"
