@@ -243,7 +243,7 @@ local capture = exclusive("capture", function(secs)
   local r = h:stop()
   last_capture = path
   log(string.format("Saved %s (%d frames, %d beacons)", base(path), r.frames, r.beacons))
-  status(string.format("Saved %d frames (Ctrl+O shows it)", r.frames))
+  status(string.format("Saved %d frames", r.frames))
   refresh_status()
 end)
 
@@ -313,11 +313,10 @@ end
 
 -- ---- self-check -----------------------------------------------------------------------------------
 
-local fails = 0
+local selfcheck_lib = require "tb.selfcheck"
+local cur_sc
 local function report(step, ok, detail)
-  local res = ok == "skip" and "SKIP" or ok and "PASS" or "FAIL"
-  if res == "FAIL" then fails = fails + 1 end
-  print(string.format("SELFCHECK %s %s %s %s", ID, step, res, detail or ""))
+  cur_sc:report(step, ok, detail)
 end
 
 local function wait_online(ms)
@@ -331,7 +330,7 @@ local function wait_online(ms)
 end
 
 local function selfcheck()
-  fails = 0
+  cur_sc = selfcheck_lib.new(ID)
   local caps = wifi.caps()
   local t = 0
   while not caps.known and t < 3000 do timer.sleep(100); t = t + 100; caps = wifi.caps() end
@@ -420,7 +419,7 @@ local function selfcheck()
   report("csi", "skip", caps.csi and "needs a peer sending frames (bench board)" or (caps.need or "needs C6 firmware"))
 
   report("restored", wait_online(8000) and not wifi.ap_status().on, "station online, AP off")
-  print(string.format("SELFCHECK %s DONE %s", ID, fails == 0 and "PASS" or "FAIL"))
+  cur_sc:done()
 end
 
 -- ---- UI ----------------------------------------------------------------------------------------
@@ -513,8 +512,8 @@ local layout
 local function build_net(col)
   if compact then
     col:row{
-      ui.button{ "Scan", hint = "S", on_press = function() scan() end },
-      ui.button{ "Console", hint = "Ctrl+L", on_press = function() view = "console" layout() end },
+      ui.button{ ui.icon.refresh .. "  Scan", hint = "S", on_press = function() scan() end },
+      ui.button{ ui.icon.terminal, hint = "Ctrl+L", on_press = function() view = "console" layout() end },
     }
   end
   col:label{ s.bind.conn, wrap = true }
@@ -526,12 +525,12 @@ end
 local function build_console(col)
   local row = col:row{}
   if compact then
-    row:button{ "Networks", hint = "Ctrl+L", on_press = function() view = "net" layout() end }
+    row:button{ ui.icon.wifi .. "  Networks", hint = "Ctrl+L", on_press = function() view = "net" layout() end }
   else
-    row:button{ "Scan", hint = "S", on_press = function() scan() end }
+    row:button{ ui.icon.refresh .. "  Scan", hint = "S", on_press = function() scan() end }
   end
-  row:button{ "Capture", hint = "C", on_press = function() capture(10) end }
-  if not compact then row:button{ "Link & IP", hint = "I", on_press = show_link_ip } end
+  row:button{ ui.icon.broadcast .. "  Capture", hint = "C", on_press = function() capture(10) end }
+  if not compact then row:button{ ui.icon.info .. "  Link & IP", hint = "I", on_press = show_link_ip } end
   col:label{ s.bind.modes, style = "small", wrap = true }
   local f = col:field{ id = "cmd", placeholder = compact and "Message, URL, dns or tcp…"
                          or "ESP-NOW message, or http://…, dns host, tcp host:port, portal",
@@ -607,7 +606,11 @@ function on_command(id)
     while working do timer.sleep(100) end      -- the start-up scan
     working = "the self-check"
     local ok, e = pcall(selfcheck)
-    if not ok then print(string.format("SELFCHECK %s DONE FAIL %s", ID, tostring(e))) end
+    if not ok then
+      local sc = cur_sc or selfcheck_lib.new(ID)
+      sc:fail("error", tostring(e))
+      sc:done()
+    end
     working = nil
     refresh_status()
     render_aps()
